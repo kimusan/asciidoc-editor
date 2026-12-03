@@ -2,6 +2,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { Worker } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
+import { resolvePreviewBaseDir, rewritePreviewAssets } from "./preview-assets.js";
 
 // The CPU-heavy parts of the pipeline (Asciidoctor parse/convert, mscgen SVG
 // rendering, highlight.js) live in electron/asciidoc-worker.cjs and run on a
@@ -713,6 +714,13 @@ export async function renderPreviewDocument(source, filePath, options = {}) {
   const baseStyles = documentMode === "print"
     ? buildPrintStyles(options.pdfPaperSize ?? "A4")
     : BASE_PREVIEW_STYLES;
+
+  // Live preview only: rebind document-relative media to the asset scheme.
+  // Exports go through this same function without resolvePreviewAssets and
+  // keep their portable relative targets.
+  if (options.resolvePreviewAssets) {
+    body = rewritePreviewAssets(body, resolvePreviewBaseDir(filePath, options.baseDir));
+  }
 
   return {
     title,

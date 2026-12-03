@@ -2,10 +2,11 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { watchFile, unwatchFile } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, shell } from "electron";
 import electronUpdater from "electron-updater";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { exportDocument, renderPreviewDocument } from "./asciidoc.js";
+import { ASSET_SCHEME, resolveAssetRequest } from "./preview-assets.js";
 import { resolvePreviewLinkTarget } from "./preview-links.js";
 import { sanitizePartialState } from "./state-schema.js";
 import { loadState, saveState, flushStateWrites } from "./store.js";
@@ -991,7 +992,32 @@ if (!singleInstanceLock) {
   });
 }
 
+// Document-relative media in the live preview is served over this scheme.
+// Privileged registration must happen before the app is ready; the handler
+// itself is installed in whenReady below.
+protocol.registerSchemesAsPrivileged([
+  { scheme: ASSET_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+]);
+
 app.whenReady().then(async () => {
+  // Preview images (and other media) arrive as adoc-asset:// URLs carrying
+  // the document's directory (see electron/preview-assets.js). Only paths
+  // that decode to a file inside a directory the preview actually rendered
+  // from are served, so one document cannot use the scheme to enumerate
+  // unrelated locations — and the sandboxed preview iframe cannot execute
+  // anything it loads.
+  protocol.handle(ASSET_SCHEME, async (request) => {
+    const assetPath = resolveAssetRequest(request.url);
+    if (!assetPath) {
+      return new Response(null, { status: 404 });
+    }
+    try {
+      return await net.fetch(pathToFileURL(assetPath).toString());
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+  });
+
   // The menu bar stays hidden (auto-hide is enabled per window) but the
   // application menu itself must exist: Alt reveals it, its items carry
   // labels for discoverability, and its accelerators (e.g. Ctrl+O) are
@@ -1535,7 +1561,8 @@ app.whenReady().then(async () => {
         stylesheetPath: payload.stylesheetPath,
         previewFontFamily: payload.previewFontFamily,
         previewColorScheme: payload.previewColorScheme === "dark" ? "dark" : "light",
-        deferDiagrams: true
+        deferDiagrams: true,
+        resolvePreviewAssets: true
       }
     );
     if (result.pendingDiagrams) {

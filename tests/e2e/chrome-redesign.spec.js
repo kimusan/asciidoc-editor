@@ -1571,3 +1571,36 @@ test("sync dot reports preview status only; unsaved changes live on the tab", as
     await fs.rm(docsDir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test("preview loads document-relative images over the asset scheme", async () => {
+  const docsDir = await fs.mkdtemp(path.join(os.tmpdir(), "adoc-e2e-img-docs-"));
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64"
+  );
+  await fs.writeFile(path.join(docsDir, "pixel.png"), png);
+  const docPath = path.join(docsDir, "picture.adoc");
+  await fs.writeFile(docPath, "= Picture\n\nimage::pixel.png[Tiny pixel]\n\nAn inline one too: image:pixel.png[dot, 12]\n");
+  const { app, window } = await launchApp(null, null, [docPath]);
+  try {
+    await expect(window.locator(".cm-content")).toBeVisible({ timeout: 20_000 });
+    await expect(window.locator("#statusbar-sync")).toHaveText("Preview synced", { timeout: 15_000 });
+
+    // Both images must be rebound to the asset scheme (not left as a
+    // relative src, which resolves against the app install and 404s) and
+    // must actually decode: naturalWidth > 0 proves the bytes arrived.
+    await expect.poll(async () => window.evaluate(() => {
+      const doc = document.querySelector("#preview-frame").contentDocument;
+      return [...(doc?.querySelectorAll("img") ?? [])].map((img) => ({
+        src: img.getAttribute("src"),
+        loaded: img.complete && img.naturalWidth > 0
+      }));
+    }), { timeout: 15_000 }).toEqual([
+      { src: expect.stringMatching(/^adoc-asset:\/\/local\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/), loaded: true },
+      { src: expect.stringMatching(/^adoc-asset:\/\/local\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/), loaded: true }
+    ]);
+  } finally {
+    await stopApp(app);
+    await fs.rm(docsDir, { recursive: true, force: true }).catch(() => {});
+  }
+});
