@@ -81,6 +81,7 @@ Light themes are included too — here is the same document in Porcelain:
 
 - `electron/`: Electron main process, preload bridge, rendering/export helpers, app state
 - `src/`: Renderer UI (Vite), editor integration, syntax support, styles
+- `samples/`: A comprehensive AsciiDoc showcase document ([`testdoc.adoc`](samples/testdoc.adoc)) exercising nearly every formatting feature the editor renders — headings and parts, admonitions, lists of every style, tables with spans and block cells, includes with tags and leveloffset, Mermaid and MSC diagrams, and more. Open it in the editor to smoke-test the preview, or use it as a syntax cheat sheet. Its companion files (`chronicles-poem.txt`, images, banner) must stay in the same folder so includes and images resolve.
 - `tests/`: Unit tests for rendering and services, plus Playwright end-to-end tests driving the packaged layout
 - `tools/`: Windows/Linux helpers for `.adp` file association
 

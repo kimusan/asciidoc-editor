@@ -1,0 +1,25 @@
+Recovered from a field journal of the Documentation Chronicles expedition.
+This file is the include:: target used by testdoc.adoc: the poem sections
+are wrapped in tag:: directives so the including document can pick ranges,
+and the chapter fragment demonstrates leveloffset.
+
+// tag::poem[]
+The beast had claws, the beast had fangs,
+the beast had rows of dagger-teeth.
+But worse than these were rendered fangs:
+unvalidated input underneath.
+// end::poem[]
+
+// tag::moral[]
+So check your schema, check your tags,
+and never trust an unescaped quote,
+for documentation rarely brags
+about the bugs it ever wrote.
+// end::moral[]
+
+// tag::fragment[]
+= Recovered Chapter Fragment
+
+This heading is level 0 in the fragment file.
+Include it with a leveloffset to fit the surrounding document structure.
+// end::fragment[]
