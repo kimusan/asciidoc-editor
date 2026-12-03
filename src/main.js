@@ -2536,9 +2536,10 @@ function updateDocumentChrome() {
     );
   } else if (!currentDocumentHasPreview()) {
     setPreviewStatus("none", "No preview available");
-  } else if (appState.isDirty) {
-    setPreviewStatus(appState.previewInSync ? "warn" : "busy", appState.previewInSync ? "Unsaved changes" : "Preview updating");
   } else {
+    // Preview status only: the dot reports whether the rendered preview is
+    // current. Unsaved changes are the tab's dirty marker's job - the
+    // preview renders unsaved edits live, so "dirty" never meant "stale".
     setPreviewStatus(appState.previewInSync ? "synced" : "busy", appState.previewInSync ? "Preview synced" : "Rendering preview");
   }
   const workspacePath = appState.workspacePath ?? "No folder selected";
@@ -3568,7 +3569,7 @@ function renderDocumentTabs() {
       title="${escapeHtml(document.path ?? document.name)}"
     >
       <span class="document-tab-label">${escapeHtml(document.name)}</span>
-      ${document.isDirty ? `<span class="document-tab-dirty" aria-label="Unsaved changes"></span>` : ""}
+      ${document.isDirty ? `<span class="document-tab-dirty" aria-label="Unsaved changes" data-tip="Unsaved changes"></span>` : ""}
       ${document.externalChangePending ? `<span class="document-tab-external" aria-label="File changed on disk"></span>` : ""}
       <button
         class="document-tab-close"

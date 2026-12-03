@@ -1542,3 +1542,32 @@ test("commit panel stages, commits, and refreshes the tree badges", async () => 
     await fs.rm(docsDir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test("sync dot reports preview status only; unsaved changes live on the tab", async () => {
+  const docsDir = await fs.mkdtemp(path.join(os.tmpdir(), "adoc-e2e-dot-docs-"));
+  const docPath = path.join(docsDir, "dot.adoc");
+  await fs.writeFile(docPath, "= Dot states\n\nSteady text.\n");
+  const { app, window } = await launchApp(null, null, [docPath]);
+  try {
+    await expect(window.locator(".cm-content")).toBeVisible({ timeout: 20_000 });
+    await expect(window.locator("#statusbar-sync")).toHaveText("Preview synced", { timeout: 15_000 });
+
+    // Typing makes the document dirty but the preview is still current:
+    // the dot stays green and the tab grows the pulsing dirty marker.
+    await window.locator(".cm-content").click();
+    await window.keyboard.press("Control+End");
+    await window.keyboard.type(" more", { delay: 30 });
+
+    await expect(window.locator("#document-tabs .document-tab.is-active .document-tab-dirty")).toBeVisible();
+    await expect(window.locator("#document-status")).toHaveAttribute("data-state", "synced");
+    await expect(window.locator("#statusbar-sync")).toHaveText("Preview synced");
+
+    // Saving clears the tab marker; the dot never left its synced state.
+    await window.keyboard.press("Control+s");
+    await expect(window.locator("#document-tabs .document-tab.is-active .document-tab-dirty")).toBeHidden();
+    await expect(window.locator("#document-status")).toHaveAttribute("data-state", "synced");
+  } finally {
+    await stopApp(app);
+    await fs.rm(docsDir, { recursive: true, force: true }).catch(() => {});
+  }
+});
