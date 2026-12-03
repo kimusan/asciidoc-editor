@@ -36,6 +36,10 @@ contextBridge.exposeInMainWorld("desktop", {
     ipcRenderer.on("fs:file-changed", (_, payload) => callback(payload));
   },
   renderPreview: (payload) => ipcRenderer.invoke("preview:render", payload),
+  onPreviewDiagramsReady: (callback) => {
+    ipcRenderer.removeAllListeners("preview:diagrams-ready");
+    ipcRenderer.on("preview:diagrams-ready", () => callback());
+  },
   followPreviewLink: (payload) => ipcRenderer.invoke("preview:follow-link", payload),
   exportDocument: (payload) => ipcRenderer.invoke("export:document", payload),
   openExternal: (url) => ipcRenderer.invoke("shell:open-external", url),

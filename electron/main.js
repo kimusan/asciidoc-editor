@@ -11,7 +11,7 @@ import { sanitizePartialState } from "./state-schema.js";
 import { loadState, saveState, flushStateWrites } from "./store.js";
 import { checkWords, suggestWords, addPersonalWord, setSpellCheckLanguage, listDownloadedSpellLanguages } from "./spell-service.js";
 import { normalizeSnippets, STARTER_SNIPPETS } from "./snippets.js";
-import { disposeMermaidRenderer } from "./mermaid-renderer.js";
+import { disposeMermaidRenderer, flushPendingDiagrams } from "./mermaid-renderer.js";
 import { createUpdateService } from "./update-service.js";
 import { getWorkspaceGitStatus, getDiffSource, invalidateGitStatusCache, stageFiles, unstageFiles, commitStaged, getGitAuthor } from "./git-service.js";
 
@@ -1527,16 +1527,31 @@ app.whenReady().then(async () => {
 
   ipcMain.handle("preview:render", async (event, payload) => {
     assertTrustedSender(event);
-    return renderPreviewDocument(
+    const result = await renderPreviewDocument(
       payload.content,
       payload.filePath,
       {
         baseDir: payload.baseDir,
         stylesheetPath: payload.stylesheetPath,
         previewFontFamily: payload.previewFontFamily,
-        previewColorScheme: payload.previewColorScheme === "dark" ? "dark" : "light"
+        previewColorScheme: payload.previewColorScheme === "dark" ? "dark" : "light",
+        deferDiagrams: true
       }
     );
+    if (result.pendingDiagrams) {
+      // Diagrams render in the background; nudge the renderer to re-render
+      // once new results land. The next substitution is cache-fast. No nudge
+      // when nothing landed (e.g. the render window stalled) — the queue
+      // stays retriable and the preview is never wedged.
+      void flushPendingDiagrams()
+        .then((rendered) => {
+          if (rendered > 0 && !event.sender.isDestroyed()) {
+            event.sender.send("preview:diagrams-ready");
+          }
+        })
+        .catch(() => {});
+    }
+    return result;
   });
 
   ipcMain.handle("preview:follow-link", async (event, { href, currentFilePath }) => {

@@ -677,14 +677,25 @@ export async function renderPreviewDocument(source, filePath, options = {}) {
   // [mermaid] placeholders become real SVG here — after the worker render,
   // in the main process, because Mermaid needs a live DOM. Every consumer
   // of this function (live preview, HTML export, PDF print) gets diagrams.
-  // A renderer that cannot start leaves the placeholders in place.
+  // The live preview passes deferDiagrams: it gets the cached diagrams
+  // immediately and re-renders when the background batch lands, so the
+  // first paint never waits for the renderer window. A renderer that
+  // cannot start leaves the placeholders in place.
   let body = workerBody;
+  let pendingDiagrams = false;
   if (body.includes("mermaid-block")) {
-    try {
-      const { substituteMermaidDiagrams } = await import("./mermaid-renderer.js");
-      body = await substituteMermaidDiagrams(body, { colorScheme });
-    } catch {
-      // Keep the worker output; an empty block beats a broken document.
+    if (options.deferDiagrams) {
+      const { substituteCachedDiagrams } = await import("./mermaid-renderer.js");
+      const substitution = substituteCachedDiagrams(body, { colorScheme });
+      body = substitution.html;
+      pendingDiagrams = substitution.pendingCount > 0;
+    } else {
+      try {
+        const { substituteMermaidDiagrams } = await import("./mermaid-renderer.js");
+        body = await substituteMermaidDiagrams(body, { colorScheme });
+      } catch {
+        // Keep the worker output; an empty block beats a broken document.
+      }
     }
   }
 
@@ -707,7 +718,8 @@ export async function renderPreviewDocument(source, filePath, options = {}) {
     title,
     styles: `:root { --adoc-font-family: ${previewFontFamily}; }${DOCUMENT_THEMES[colorScheme]}${baseStyles}${highlightThemeCss}${customStyles}`,
     body,
-    diagnostics: Array.isArray(diagnostics) ? diagnostics : []
+    diagnostics: Array.isArray(diagnostics) ? diagnostics : [],
+    pendingDiagrams
   };
 }
 

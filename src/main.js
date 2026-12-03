@@ -5272,6 +5272,13 @@ async function bindEvents() {
     renderUpdateStatus();
   });
 
+  // Background diagram rendering landed: re-render the preview. The
+  // substitution is cache-fast, so diagrams appear without blocking the
+  // first paint (which already went out with placeholders).
+  window.desktop.onPreviewDiagramsReady?.(() => {
+    schedulePreviewRender();
+  });
+
   // Pull the last known update status at init: the push channel drops any
   // status emitted before the listener above was attached (a slow disk can
   // beat renderer init), and without this the toast would never appear.
