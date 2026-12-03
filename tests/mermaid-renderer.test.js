@@ -44,15 +44,16 @@ function fakeWindow({ loadFileResult, executeResult } = {}) {
   return window;
 }
 
-function never() {
-  return new Promise(() => {});
-}
-
 function within(promise, ms, label) {
+  // The ref'd timer is essential on Node 22: every timer inside the
+  // renderer module is unref'd (it must not hold the app open), so
+  // without this handle the event loop drains mid-await and the test
+  // runner cancels pending tests with "Promise resolution is still
+  // pending but the event loop has already resolved".
   return Promise.race([
     promise,
     new Promise((_, reject) => {
-      setTimeout(() => reject(new Error(`${label} did not settle within ${ms}ms`)), ms).unref?.();
+      setTimeout(() => reject(new Error(`${label} did not settle within ${ms}ms`)), ms);
     })
   ]);
 }
@@ -70,13 +71,22 @@ test("cached-only substitution keeps placeholders for uncached diagrams and repo
 
 test("a stalled render-window page load is bounded: flush resolves, destroys the window, and does not poison the cache", async () => {
   __setWindowLoadTimeoutMsForTests(60);
-  const window = fakeWindow({ loadFileResult: never() });
+  // The stall must be a promise we can settle ourselves: a promise that
+  // never resolves trips the test runner's pending-promise detection on
+  // CI ("Promise resolution is still pending but the event loop has
+  // already resolved") and cascades into every later test in the file.
+  let settleStalledLoad;
+  const stalledLoad = new Promise((resolve) => {
+    settleStalledLoad = resolve;
+  });
+  const window = fakeWindow({ loadFileResult: stalledLoad });
   __setRenderWindowFactoryForTests(() => window);
 
   const html = docWith(encodeURIComponent(GOOD_SOURCE));
   substituteCachedDiagrams(html, { colorScheme: "dark" });
 
   const rendered = await within(flushPendingDiagrams(), 2_000, "flush with stalled loadFile");
+  settleStalledLoad();
   assert.equal(rendered, 0, "nothing may be cached when the window never loaded");
   assert.equal(window.destroyed, true, "the stalled window must be destroyed so the next render retries");
 
