@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { Worker } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
 import { resolvePreviewBaseDir, rewritePreviewAssets } from "./preview-assets.js";
+import { documentHasStemBlocks, getStemStyles, substituteStemBlocks } from "./stem-renderer.js";
 
 // The CPU-heavy parts of the pipeline (Asciidoctor parse/convert, mscgen SVG
 // rendering, highlight.js) live in electron/asciidoc-worker.cjs and run on a
@@ -700,6 +701,18 @@ export async function renderPreviewDocument(source, filePath, options = {}) {
     }
   }
 
+  // Math blocks typeset server-side; unparseable TeX keeps its source.
+  // KaTeX is fast enough (~1ms per block) that, unlike mermaid, there is
+  // no deferral: the first paint is already final.
+  let stemStyles = "";
+  if (documentHasStemBlocks(body)) {
+    body = substituteStemBlocks(body);
+    // Live preview serves the vendored fonts over the asset scheme;
+    // exports (HTML file, PDF print) must stand alone, so their font
+    // faces are inlined as data URIs.
+    stemStyles = await getStemStyles({ inline: !options.resolvePreviewAssets });
+  }
+
   let customStyles = "";
   if (options.stylesheetPath) {
     try {
@@ -724,7 +737,7 @@ export async function renderPreviewDocument(source, filePath, options = {}) {
 
   return {
     title,
-    styles: `:root { --adoc-font-family: ${previewFontFamily}; }${DOCUMENT_THEMES[colorScheme]}${baseStyles}${highlightThemeCss}${customStyles}`,
+    styles: `:root { --adoc-font-family: ${previewFontFamily}; }${DOCUMENT_THEMES[colorScheme]}${baseStyles}${highlightThemeCss}${stemStyles}${customStyles}`,
     body,
     diagnostics: Array.isArray(diagnostics) ? diagnostics : [],
     pendingDiagrams

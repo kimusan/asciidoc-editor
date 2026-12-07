@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Vendor assets
+        run: npm run vendor
+
       - name: Run tests
         run: npm test
 

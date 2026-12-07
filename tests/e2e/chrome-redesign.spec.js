@@ -1613,3 +1613,37 @@ test("preview loads document-relative images over the asset scheme", async () =>
     await fs.rm(docsDir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test("stem math blocks typeset with KaTeX and its fonts load", async () => {
+  const docsDir = await fs.mkdtemp(path.join(os.tmpdir(), "adoc-e2e-math-docs-"));
+  const docPath = path.join(docsDir, "math.adoc");
+  await fs.writeFile(docPath, "= Math\n\n[stem]\n++++\ne = mc^2\n++++\n\n[latexmath]\n++++\nC = \\alpha + \\beta^2\n++++\n");
+  const { app, window } = await launchApp(null, null, [docPath]);
+  try {
+    await expect(window.locator(".cm-content")).toBeVisible({ timeout: 20_000 });
+    await expect(window.locator("#statusbar-sync")).toHaveText("Preview synced", { timeout: 15_000 });
+
+    // Both math blocks render typeset markup in the preview iframe.
+    await expect.poll(() => window.evaluate(() => {
+      const doc = document.querySelector("#preview-frame").contentDocument;
+      return (doc?.querySelectorAll(".katex-display") ?? []).length;
+    }), { timeout: 15_000 }).toBe(2);
+
+    // The KaTeX stylesheet's woff2 faces must resolve over the asset
+    // protocol - including inside the packaged app, where the fonts live
+    // in app.asar and only the fs fallback path can serve them.
+    const fontsLoaded = await window.evaluate(async () => {
+      const doc = document.querySelector("#preview-frame").contentDocument;
+      await doc.fonts.ready;
+      return {
+        main: doc.fonts.check('16px "KaTeX_Main"'),
+        math: doc.fonts.check('16px "KaTeX_Math"')
+      };
+    });
+    expect(fontsLoaded.main).toBe(true);
+    expect(fontsLoaded.math).toBe(true);
+  } finally {
+    await stopApp(app);
+    await fs.rm(docsDir, { recursive: true, force: true }).catch(() => {});
+  }
+});

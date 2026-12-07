@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   disposeRenderWorker,
+  renderPreviewDocument,
   runRenderJobForTests
 } from "../electron/asciidoc.js";
 
@@ -74,4 +75,33 @@ test("the samples showcase exercises the full construct matrix", async () => {
   assert.match(body, /first line,<br>/, "inline line break");
   assert.match(body, /\*not bold\*/, "escaped markup");
   assert.doesNotMatch(body, /not bold\\\*/, "escape leaves no stray backslash");
+});
+
+test("the showcase math typesets through KaTeX with servable fonts", async () => {
+  const source = await fs.readFile(path.join(samplesDir, "testdoc.adoc"), "utf8");
+  const { body, styles } = await renderPreviewDocument(
+    source,
+    path.join(samplesDir, "testdoc.adoc"),
+    { baseDir: samplesDir, backend: "html5", resolvePreviewAssets: true }
+  );
+
+  // Two parseable blocks (stem + latexmath) render typeset math; the
+  // deliberately unparseable block keeps its delimited source.
+  assert.match(body, /katex-display/, "math is typeset");
+  assert.equal((body.match(/katex-display/g) || []).length, 2, "exactly the two valid blocks");
+  assert.match(body, /\\frac\{energy\{/, "invalid TeX falls back to source");
+  // Live-preview styles serve the vendored fonts over the asset scheme.
+  assert.match(styles, /KaTeX/, "KaTeX stylesheet injected");
+  assert.match(styles, /adoc-asset:\/\/local\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+/, "font URLs servable");
+  assert.ok(!styles.includes("data:font/woff2"), "preview uses scheme fonts, not inlined bytes");
+
+  // The export path (no resolvePreviewAssets) inlines the fonts instead,
+  // so a standalone HTML file keeps its math fonts.
+  const exportResult = await renderPreviewDocument(
+    source,
+    path.join(samplesDir, "testdoc.adoc"),
+    { baseDir: samplesDir, backend: "html5" }
+  );
+  assert.ok(exportResult.styles.includes("data:font/woff2"), "export inlines font faces");
+  assert.ok(!exportResult.styles.includes("adoc-asset://local/"), "export carries no app-scheme URLs");
 });

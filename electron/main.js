@@ -7,6 +7,33 @@ import electronUpdater from "electron-updater";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { exportDocument, renderPreviewDocument } from "./asciidoc.js";
 import { ASSET_SCHEME, resolveAssetRequest } from "./preview-assets.js";
+
+// For the asar fallback path in the asset protocol handler: media and
+// font types the preview actually serves.
+const ASSET_MIME_TYPES = new Map([
+  [".woff2", "font/woff2"],
+  [".woff", "font/woff"],
+  [".ttf", "font/ttf"],
+  [".otf", "font/otf"],
+  [".png", "image/png"],
+  [".jpg", "image/jpeg"],
+  [".jpeg", "image/jpeg"],
+  [".gif", "image/gif"],
+  [".svg", "image/svg+xml"],
+  [".webp", "image/webp"],
+  [".bmp", "image/bmp"],
+  [".ico", "image/x-icon"],
+  [".webm", "video/webm"],
+  [".mp4", "video/mp4"],
+  [".ogg", "audio/ogg"],
+  [".oga", "audio/ogg"],
+  [".mp3", "audio/mpeg"],
+  [".wav", "audio/wav"]
+]);
+
+function mimeForPath(assetPath) {
+  return ASSET_MIME_TYPES.get(path.extname(assetPath).toLowerCase()) ?? "application/octet-stream";
+}
 import { resolvePreviewLinkTarget } from "./preview-links.js";
 import { sanitizePartialState } from "./state-schema.js";
 import { loadState, saveState, flushStateWrites } from "./store.js";
@@ -996,7 +1023,19 @@ if (!singleInstanceLock) {
 // Privileged registration must happen before the app is ready; the handler
 // itself is installed in whenReady below.
 protocol.registerSchemesAsPrivileged([
-  { scheme: ASSET_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+  {
+    scheme: ASSET_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      // Font loads are CORS-gated subresource fetches; without this the
+      // KaTeX faces fail as network errors even when the handler serves
+      // them with Access-Control-Allow-Origin.
+      corsEnabled: true
+    }
+  }
 ]);
 
 app.whenReady().then(async () => {
@@ -1012,9 +1051,29 @@ app.whenReady().then(async () => {
       return new Response(null, { status: 404 });
     }
     try {
-      return await net.fetch(pathToFileURL(assetPath).toString());
+      const response = await net.fetch(pathToFileURL(assetPath).toString());
+      // Font loads are CORS-gated (unlike img), and the preview iframe is
+      // a different origin than this scheme; without ACAO the KaTeX faces
+      // fail as network errors even though the bytes are served.
+      const headers = new Headers(response.headers);
+      headers.set("Access-Control-Allow-Origin", "*");
+      return new Response(response.body, { status: response.status, headers });
     } catch {
-      return new Response(null, { status: 404 });
+      // net.fetch streams real files efficiently but cannot reach inside
+      // app.asar (app-vendored assets such as the KaTeX fonts). Node's fs
+      // is asar-aware in the main process, so fall back to reading the
+      // bytes. Only the mime type matters for these small assets.
+      try {
+        const bytes = await fs.readFile(assetPath);
+        return new Response(bytes, {
+          headers: {
+            "Content-Type": mimeForPath(assetPath),
+            "Access-Control-Allow-Origin": "*"
+          }
+        });
+      } catch {
+        return new Response(null, { status: 404 });
+      }
     }
   });
 

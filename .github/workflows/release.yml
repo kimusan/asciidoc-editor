@@ -47,6 +47,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: node -e "const pkg = require('./package.json'); const tag = process.env.GITHUB_REF_NAME; if (tag !== 'v' + pkg.version) { throw new Error('Tag ' + tag + ' does not match package.json version ' + pkg.version); }"
 
+      - name: Vendor assets
+        run: npm run vendor
+
       - name: Run tests
         run: npm test
 

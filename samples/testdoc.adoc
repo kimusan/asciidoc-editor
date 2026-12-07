@@ -378,6 +378,26 @@ Kizmet shrugged. "`The note from Olaf's desk says '`wormwood and licorice,`' but
 "`Wait!`" Indigo plucked a small vial from her desk's top drawer and held it toward us.
 The vial's label read '```e = mc^2^ *_the scent of science_* _smells like a genius_```'.
 
+The whiteboard's actual contents, recovered later, show math blocks: `[stem]` for general TeX, `[latexmath]` when the source is LaTeX proper.
+Both are typeset by the editor's built-in math renderer:
+
+[stem]
+++++
+e = mc^2
+++++
+
+[latexmath]
+++++
+E = -\sum_{i=1}^{n} \frac{q_i}{4\pi\varepsilon_0}\,\frac{1}{r_i}
+++++
+
+And one block the renderer gives up on - TeX it cannot parse falls back to the delimited source, exactly as typed:
+
+[stem]
+++++
+\frac{energy{
+++++
+
 === Can I Get Some `Code`?
 
 [%hardbreaks]
@@ -624,19 +644,18 @@ public class Foo {
 }
 ----
 
-*Golo resolves methods first, fields last.*
-Hence, the following Golo code will resolve the `bar()` method, not the `bar` field:
+*Java needs no tiebreaker: the parentheses decide.*
+`foo.bar` reads the field, `foo.bar()` calls the method:
 
-.Golo picks the method over the field with the same name
-[,golo]
+.Java picks by the parentheses
+[,java]
 ----
-let foo = Foo()
+Foo foo = new Foo();
 
-foo: bar("baz") # <1>
-
-println(foo: bar()) # <2>
+System.out.println(foo.bar); // <1>
+System.out.println(foo.bar()); // <2>
 ----
-<1> Writes the field
+<1> Reads the field
 <2> Calls the `bar()` method
 ====
 

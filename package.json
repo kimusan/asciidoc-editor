@@ -8,7 +8,8 @@
   "main": "electron/main.js",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/vendor-mermaid.mjs && node scripts/vendor-pagedjs.mjs && vite build",
+    "vendor": "node scripts/vendor-mermaid.mjs && node scripts/vendor-pagedjs.mjs && node scripts/vendor-katex.mjs",
+    "build": "npm run vendor && vite build",
     "start": "electron .",
     "test": "node --test",
     "test:e2e": "playwright test",
@@ -111,6 +112,7 @@
     "@playwright/test": "^1.65.1",
     "electron": "^45.4.1",
     "electron-builder": "^26.8.1",
+    "katex": "^0.18.10",
     "mermaid": "^12.3.0",
     "pagedjs": "^0.4.3",
     "vite": "^8.0.10"
