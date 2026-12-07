@@ -301,14 +301,21 @@ input:focus-visible,
 }
 
 /* Sync dot: green = synced, amber pulse = rendering, red = error,
-   gray = nothing to preview. Text lives in the statusbar. */
+   gray = nothing to preview. Text lives in the statusbar. The status
+   colors are fixed, not theme accents: a theme accent that happens to be
+   amber (darcula) made "synced" indistinguishable from "rendering". */
 .sync-dot {
+  position: relative;
   width: 9px;
   height: 9px;
   margin: 0 5px;
   border-radius: 999px;
   background: var(--accent-strong);
   flex: 0 0 auto;
+}
+
+.sync-dot[data-state="synced"] {
+  background: #3fbf6f;
 }
 
 .sync-dot[data-state="busy"] {

@@ -1552,6 +1552,15 @@ test("sync dot reports preview status only; unsaved changes live on the tab", as
     await expect(window.locator(".cm-content")).toBeVisible({ timeout: 20_000 });
     await expect(window.locator("#statusbar-sync")).toHaveText("Preview synced", { timeout: 15_000 });
 
+    // The dot must PAINT green when synced, not just carry data-state.
+    // The state attribute alone once passed the gate while the color fell
+    // back to the theme accent - amber in darcula, indistinguishable
+    // from the "rendering" pulse.
+    await expect.poll(() => window.evaluate(() => {
+      const dot = document.querySelector("#document-status");
+      return getComputedStyle(dot).backgroundColor;
+    }), { timeout: 10_000 }).toBe("rgb(63, 191, 111)");
+
     // Typing makes the document dirty but the preview is still current:
     // the dot stays green and the tab grows the pulsing dirty marker.
     await window.locator(".cm-content").click();
